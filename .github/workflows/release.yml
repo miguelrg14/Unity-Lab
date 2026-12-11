@@ -49,6 +49,20 @@ jobs:
           path: ${{ env.PROJECT_PATH }}/Library
           key: Library-${{ matrix.targetPlatform }}-${{ hashFiles('UnityProject/Assets/**', 'UnityProject/Packages/**', 'UnityProject/ProjectSettings/**') }}
           restore-keys: Library-${{ matrix.targetPlatform }}-
+      # GameCI publishes images for new editor versions only in the 4.x series, while the v4
+      # actions still default to 3.x, so the image is picked here from ProjectVersion.txt.
+      - name: Pick the Unity editor image
+        id: unity
+        env:
+          TARGET_PLATFORM: ${{ matrix.targetPlatform }}
+        run: |
+          version=$(sed -n 's/^m_EditorVersion: //p' "$PROJECT_PATH/ProjectSettings/ProjectVersion.txt" | tr -d '\r')
+          case "$TARGET_PLATFORM" in
+            StandaloneWindows64) module=windows-mono ;;
+            WebGL)               module=webgl ;;
+            *)                   module=linux-il2cpp ;;
+          esac
+          echo "image=unityci/editor:ubuntu-$version-$module-4" >> "$GITHUB_OUTPUT"
       # The editor is occasionally killed while starting (exit code 137); one retry absorbs it.
       - uses: game-ci/unity-builder@v4
         id: build
@@ -59,6 +73,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           projectPath: ${{ env.PROJECT_PATH }}
+          customImage: ${{ steps.unity.outputs.image }}
           targetPlatform: ${{ matrix.targetPlatform }}
           buildName: UnityLab
           versioning: ${{ startsWith(github.ref, 'refs/tags/') && 'Tag' || 'None' }}
@@ -70,6 +85,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           projectPath: ${{ env.PROJECT_PATH }}
+          customImage: ${{ steps.unity.outputs.image }}
           targetPlatform: ${{ matrix.targetPlatform }}
           buildName: UnityLab
           versioning: ${{ startsWith(github.ref, 'refs/tags/') && 'Tag' || 'None' }}
